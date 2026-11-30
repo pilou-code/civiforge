@@ -1,13 +1,14 @@
 # ⚙️ CiviForge
 
-Un jeu web 2D qui mélange **Civilization** (carte à cases, villes, territoire, niveaux) et **Factorio / Satisfactory** (chaînes de production, logistique par routes), avec un **arbre de recherche**.
+Un jeu web 2D **sans fin** qui mélange **Civilization** (carte à cases, villes, territoire, niveaux) et **Factorio / Satisfactory** (chaînes de production, logistique par routes), avec un **arbre de recherche** à 11 technologies et un **score** à maximiser.
 
 ## 🎮 Comment jouer
 
-1. **🏛️ Fonde ta première ville** (gratuite) sur une case d'herbe. Elle revendique le territoire autour d'elle (cases dorées). Les villes suivantes coûtent 🪵🪨 — la technologie *Expansion* les rend 50% moins chères.
-2. **🛣️ Pose des routes** : un bâtiment ne produit que si une route le relie à ta ville. Les convois transportent visuellement les ressources le long des routes.
-3. **⬆️ Améliore tes villes** : chaque niveau élargit le territoire (+1 rayon) et booste la production (+5%). Jusqu'au niveau 5.
-4. **🔬 Recherche** : les laboratoires produisent de la science à dépenser dans l'arbre de recherche.
+1. **🏛️ Fonde ta première ville** (gratuite) sur une case d'herbe. Les villes suivantes sont payantes (🪵🪨) — la technologie *Expansion* les rend 50% moins chères.
+2. **🛣️ Pose des routes** : un bâtiment ne produit que si une route le relie à ta ville. Les convois transportent visuellement les ressources.
+3. **⬆️ Améliore tes villes jusqu'au niveau 8** : +1 rayon de territoire et +5% production par niveau. Les hauts niveaux exigent acier, machines et or.
+4. **🔬 Recherche** : les laboratoires puis universités produisent de la science à dépenser dans l'arbre de recherche.
+5. **👑 Score** : population ×2 + bâtiments ×5 + niveaux de ville ×25 + technologies ×20 + monuments ×100. Le contenu de fin de partie, ce sont les **monuments 🗿** !
 
 ### ⛓️ Chaînes de production
 
@@ -18,26 +19,34 @@ Un jeu web 2D qui mélange **Civilization** (carte à cases, villes, territoire,
 | ⚒️ Mine de fer | gisement de fer | — | fer |
 | 🕳️ Mine de charbon | gisement de charbon | — | charbon |
 | 🌾 Ferme | herbe | — | nourriture |
-| 🔥 Fonderie | herbe | 2 fer + 2 bois | outils |
-| 🧱 Briqueterie *(tech Maçonnerie)* | herbe | 2 pierre + 1 bois | briques |
-| 🏭 Haut fourneau *(tech Métallurgie)* | herbe | 2 fer + 2 charbon | acier |
-| 🤖 Usine *(tech Industrie)* | herbe | 2 acier + 2 briques | machines |
-| 🔬 Laboratoire | herbe | — | science |
+| 🔬 Laboratoire | herbe | — | 1 science |
+| 🎓 Université *(Éducation)* | herbe | — | 3 science |
+| 🔥 Fonderie | herbe | 2 fer + 2 bois | 1 outil |
+| 🧱 Briqueterie *(Maçonnerie)* | herbe | 2 pierre + 1 bois | 1 brique |
+| 🏗️ Cimenterie *(Béton)* | herbe | 2 pierre + 1 charbon | 3 briques |
+| 🏭 Haut fourneau *(Métallurgie)* | herbe | 2 fer + 2 charbon | 1 acier |
+| 🤖 Usine *(Industrie)* | herbe | 2 acier + 2 briques | 1 machine |
+| 🛠️ Atelier *(Mécanique)* | herbe | 2 outils + 2 acier | 2 machines |
+| 🏪 Marché *(Commerce)* | herbe | 2 nourriture | 1 or |
+| 🗿 Monument *(Architecture)* | herbe | 50 or + 30 acier + 60 briques | +100 score |
 
-### 🔬 Arbre de recherche
+### 🔬 Arbre de recherche (11 technologies)
 
 | Technologie | Coût | Prérequis | Effet |
 |---|---|---|---|
-| 🧱 Maçonnerie | 40 🔬 | — | Débloque la Briqueterie |
+| 🧱 Maçonnerie | 40 🔬 | — | Briqueterie |
 | 🌾 Agronomie | 60 🔬 | — | Fermes +50% |
 | 🚚 Logistique | 80 🔬 | — | Convois 2× plus rapides |
-| 🏭 Métallurgie | 90 🔬 | Maçonnerie | Débloque le Haut fourneau |
+| 🏭 Métallurgie | 90 🔬 | Maçonnerie | Haut fourneau |
+| 🏗️ Béton | 120 🔬 | Maçonnerie | Cimenterie (3 briques/cycle) |
+| 🏪 Commerce | 140 🔬 | — | Marché (or) |
+| 🛠️ Mécanique | 150 🔬 | Industrie | Atelier (2 machines/cycle) |
 | 🗺️ Expansion | 100 🔬 | — | Villes 50% moins chères |
-| 🤖 Industrie | 200 🔬 | Métallurgie | Débloque l'Usine |
+| 🤖 Industrie | 200 🔬 | Métallurgie | Usine |
+| 🎓 Éducation | 200 🔬 | Commerce | Université (3 science/cycle) |
+| 🗿 Architecture | 300 🔬 | Béton | Monuments (+100 score) |
 
-**🏆 Victoire** : produire **10 machines 🤖**.
-
-**👥 Population** : elle mange de la nourriture. Un surplus la fait grandir (+5% de production par habitant). Un bâtiment non connecté affiche ⚠️ et ne produit rien. **💥 Démolir** rembourse 50%.
+Un bâtiment non relié à une ville par une route affiche ⚠️ et ne produit rien. **💥 Démolir** rembourse 50%.
 
 ## 🚀 Lancer le jeu
 
@@ -55,7 +64,7 @@ Le jeu est en ligne : https://pilou-code.github.io/civiforge/
 node test.js
 ```
 
-26 tests automatiques couvrent la logique : fondation, territoire, connexions routières réelles, chaînes de production, recherche, niveaux de ville, victoire.
+21 tests automatiques couvrent : fondation, territoire, connexions routières réelles, toutes les chaînes de production, l'arbre de recherche, les niveaux de ville et le score.
 
 ## 🗂️ Structure
 
@@ -63,5 +72,5 @@ node test.js
 |--------------|---------------------------------------------------|
 | `index.html` | Page du jeu, interface, aide, arbre de recherche  |
 | `style.css`  | Apparence (thème sombre)                          |
-| `game.js`    | Toute la logique : carte, villes, routes, convois, recherche |
+| `game.js`    | Toute la logique : carte, villes, routes, convois, recherche, score |
 | `test.js`    | Tests automatiques de la logique de jeu           |

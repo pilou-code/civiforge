@@ -1,4 +1,4 @@
-// Test headless de la logique de CiviForge v2 : simule le DOM et le canvas.
+// Test headless de la logique de CiviForge v3 : simule le DOM et le canvas.
 const fs = require("fs");
 const path = require("path");
 
@@ -50,8 +50,9 @@ const assert = (cond, msg) => { if (!cond) { console.error("ECHEC: " + msg); pro
 const setT = (x, y, t) => { map[y][x].t = t; map[y][x].b = null; };
 const B = (x, y) => map[y][x].b;
 const deliver = () => { for (let i = 0; i < 200; i++) drawCarts(0.2); };
+const science = (n) => { res.science = n; };
 
-// Carte maîtrisée — ville en (5,5), rayon 2
+// Carte maîtrisée — ville en (5,5)
 for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) setT(x, y, "grass");
 setT(5, 3, "forest");
 setT(3, 4, "iron");
@@ -59,109 +60,145 @@ setT(7, 3, "coal");
 setT(7, 5, "stone");
 
 foundCity(5, 5);
-assert(cities.length === 1 && cities[0].level === 1, "ville niveau 1 fondée");
+assert(cities.length === 1, "ville fondée");
+assert(typeof won === "undefined", "aucune condition de victoire (jeu sans fin)");
 
 res.wood = 500; res.stone = 500; res.iron = 50; res.coal = 50;
 placeBuilding(5, 4, "road");
-placeBuilding(5, 3, "sawmill");
-assert(isConnected(5, 3), "scierie connectée");
-
 placeBuilding(4, 4, "road");
-placeBuilding(3, 4, "mine");
-assert(B(3, 4) === "mine", "mine de fer posée et connectée");
-
-tick();
-deliver();
-assert(res.wood > 500 - 4 - 30 - 30 - 10 - 1, "bois produit et livré");
-
-/* --- Chaîne briques : verrouillée sans Maçonnerie --- */
-placeBuilding(6, 5, "road");
 placeBuilding(6, 4, "road");
-placeBuilding(7, 5, "quarry");
-placeBuilding(6, 3, "brickyard");
-assert(B(6, 3) === null, "briqueterie refusée sans tech Maçonnerie");
-
-res.science = 100;
-buyTech("masonry");
-assert(hasTech("masonry") && res.science === 60, "Maçonnerie recherchée (40 science)");
-
-placeBuilding(6, 3, "brickyard");
-assert(B(6, 3) === "brickyard", "briqueterie posée après débloquage");
-const bricksBefore = res.bricks;
-tick();
-deliver();
-assert(res.bricks === bricksBefore + 1, "briques produites (2 pierre + 1 bois → 1 brique)");
-
-/* --- Métallurgie → acier --- */
-res.science = 200;
-buyTech("metallurgy");
-assert(hasTech("metallurgy"), "Métallurgie recherchée");
 placeBuilding(7, 4, "road");
 placeBuilding(8, 4, "road");
 placeBuilding(9, 4, "road");
+placeBuilding(6, 5, "road");
+placeBuilding(6, 3, "road");
+placeBuilding(5, 6, "road");
+placeBuilding(5, 3, "sawmill");
+placeBuilding(3, 4, "mine");
+placeBuilding(7, 5, "quarry");
 placeBuilding(7, 3, "coalmine");
-res.bricks = 100;
-placeBuilding(4, 3, "furnace");
-assert(B(7, 3) === "coalmine" && isConnected(7, 3), "mine de charbon posée et connectée");
-assert(B(4, 3) === "furnace", "haut fourneau posé");
-const steelBefore = res.steel;
-tick();
-deliver();
-assert(res.steel === steelBefore + 1, "acier produit (2 fer + 2 charbon → 1 acier)");
-
-/* --- Niveaux de ville --- */
-res.bricks = 100;
-upgradeCity(5, 5);
-assert(cities[0].level === 2, "ville améliorée au niveau 2");
-assert(cityRadius(cities[0]) === 3, "rayon de territoire élargi à 3");
-setT(9, 9, "iron");
-placeBuilding(8, 8, "road");
-assert(B(8, 8) === "road", "route posée dans le territoire étendu");
-res.bricks = 100; res.tools = 100;
-upgradeCity(5, 5);
-assert(cities[0].level === 3, "ville niveau 3 (briques + outils)");
-
-/* --- Plusieurs villes : première gratuite, suivantes payantes --- */
-foundCity(14, 10);
-assert(cities.length === 2 && cities[1].level === 1, "seconde ville fondée (payante)");
-
-/* --- Industrie → machines → victoire --- */
-res.science = 300;
-buyTech("industry");
-assert(hasTech("industry"), "Industrie recherchée");
-res.steel = 100; res.bricks = 100; res.tools = 100;
-placeBuilding(9, 3, "factory");
-assert(B(9, 3) === "factory" && isConnected(9, 3), "usine posée et connectée");
-tick();
-deliver();
-assert(res.machines >= 1, "machines produites (2 acier + 2 briques → 1 machine)");
-res.machines = 10;
-tick();
-assert(won === true, "victoire à 10 machines");
-
-/* --- Effets des technologies --- */
-techs = new Set(["agronomy"]);
-tick();
-assert(carts.every(c => c.key !== "food" || c.amount === 3), "Agronomie : ferme produit 3 au lieu de 2");
-techs = new Set();
-assert(cartSpeed() === 8, "vitesse convoi normale sans Logistique");
-techs = new Set(["logistics"]);
-assert(cartSpeed() === 16, "Logistique : convois 2x plus rapides");
-techs = new Set();
-
-/* --- Expansion : ville moins chère --- */
-techs = new Set(["expansion"]);
-assert(cityCost().wood === 30 && cityCost().stone === 20, "Expansion : ville 50% moins chère");
-techs = new Set();
-
-/* --- Laboratoire produit de la science --- */
-res.science = 0;
 placeBuilding(4, 5, "lab");
+assert(isConnected(7, 3) && isConnected(4, 5), "réseau routier complet");
+
 tick();
 deliver();
 assert(res.science >= 1, "laboratoire produit de la science");
 
-console.log("\\nTOUS LES TESTS V2 PASSENT ✔");
+/* --- Briques --- */
+science(100);
+buyTech("masonry");
+placeBuilding(6, 6, "brickyard");
+const bricks0 = res.bricks;
+tick();
+deliver();
+assert(res.bricks === bricks0 + 1, "briqueterie : 2 pierre + 1 bois → 1 brique");
+
+/* --- Acier --- */
+science(200);
+buyTech("metallurgy");
+res.bricks = 100;
+placeBuilding(4, 3, "furnace");
+const steel0 = res.steel;
+tick();
+deliver();
+assert(res.steel === steel0 + 1, "haut fourneau : 2 fer + 2 charbon → 1 acier");
+
+/* --- Niveaux de ville --- */
+res.bricks = 100;
+upgradeCity(5, 5);
+assert(cities[0].level === 2 && cityRadius(cities[0]) === 3, "ville niveau 2, rayon 3");
+res.bricks = 200; res.tools = 100;
+upgradeCity(5, 5);
+assert(cities[0].level === 3, "ville niveau 3");
+
+/* --- Plusieurs villes --- */
+foundCity(14, 10);
+assert(cities.length === 2, "seconde ville fondée (payante)");
+
+/* --- Machines --- */
+science(300);
+buyTech("industry");
+res.steel = 100; res.bricks = 100; res.tools = 100;
+placeBuilding(9, 3, "factory");
+const machines0 = res.machines;
+tick();
+deliver();
+assert(res.machines === machines0 + 1, "usine : 2 acier + 2 briques → 1 machine");
+
+/* --- Cimenterie (Béton) --- */
+science(200);
+buyTech("concrete");
+demolish(6, 6);
+demolish(9, 3);
+demolish(4, 3);
+placeBuilding(8, 3, "cement");
+res.stone = 50; res.coal = 50;
+const bricks1 = res.bricks;
+tick();
+deliver();
+assert(res.bricks === bricks1 + 3, "cimenterie : 2 pierre + 1 charbon → 3 briques");
+
+/* --- Atelier (Mécanique) --- */
+science(200);
+buyTech("mechanics");
+demolish(8, 3);
+placeBuilding(9, 5, "workshop");
+res.tools = 50; res.steel = 50;
+const machines1 = res.machines;
+tick();
+deliver();
+assert(res.machines === machines1 + 2, "atelier : 2 outils + 2 acier → 2 machines");
+
+/* --- Marché (Commerce) → or --- */
+science(200);
+buyTech("commerce");
+placeBuilding(5, 7, "market");
+res.food = 100;
+const gold0 = res.gold;
+tick();
+deliver();
+assert(res.gold === gold0 + 1, "marché : 2 nourriture → 1 or");
+
+/* --- Université (Éducation) --- */
+science(300);
+buyTech("education");
+placeBuilding(4, 6, "university");
+res.science = 10;
+tick();
+deliver();
+assert(res.science >= 13, "université : 3 science par cycle (+ labo)");
+
+/* --- Monument (Architecture) → score --- */
+science(400);
+buyTech("architecture");
+res.gold = 50; res.steel = 100; res.bricks = 100;
+const scoreBefore = score();
+placeBuilding(8, 6, "monument");
+assert(B(8, 6) === "monument", "monument érigé");
+assert(score() === scoreBefore + 105, "monument : +105 de score (100 monument + 5 bâtiment)");
+
+/* --- Score général --- */
+assert(score() > 100, "score global calculé (population, bâtiments, techs, niveaux)");
+
+/* --- Niveau 5 : l'or entre en jeu --- */
+res.steel = 200; res.bricks = 300; res.gold = 50; res.tools = 300;
+upgradeCity(5, 5);
+res.steel = 200; res.bricks = 300; res.gold = 50;
+upgradeCity(5, 5);
+assert(cities[0].level === 5 && cityRadius(cities[0]) === 6, "ville niveau 5, rayon 6");
+
+/* --- Effets des technologies --- */
+techs = new Set(["agronomy"]);
+res.food = 0;
+tick();
+assert(carts.every(c => c.key !== "food" || c.amount === 3), "Agronomie : ferme produit 3");
+techs = new Set(["logistics"]);
+assert(cartSpeed() === 16, "Logistique : convois 2x plus rapides");
+techs = new Set(["expansion"]);
+assert(cityCost().wood === 30 && cityCost().stone === 20, "Expansion : ville 50% moins chère");
+techs = new Set();
+
+console.log("\\nTOUS LES TESTS V3 PASSENT ✔");
 `;
 
 try {

@@ -1,6 +1,6 @@
 /* ============================================================
-   CiviForge v2 — Civ (villes, territoire, niveaux) + Factorio
-   (chaînes de production, logistique) + arbre de recherche
+   CiviForge v3 — Civ (villes, territoire, niveaux) + Factorio
+   (chaînes de production, logistique) + recherche + jeu sans fin
    ============================================================ */
 
 "use strict";
@@ -11,8 +11,7 @@ const TILE = 48;
 const COLS = 20;
 const ROWS = 14;
 const TICK_MS = 1000;
-const WIN_MACHINES = 10;
-const MAX_CITY_LEVEL = 5;
+const MAX_CITY_LEVEL = 8;
 
 const TERRAIN = {
   grass:  { color: "#79a852", name: "herbe" },
@@ -26,7 +25,7 @@ const TERRAIN = {
 const BUILDINGS = {
   city: {
     name: "Ville", icon: "🏛️", cost: null,
-    desc: "Cœur de l'empire, améliorable",
+    desc: "Cœur de l'empire, améliorable jusqu'au niveau 8",
   },
   road: {
     name: "Route", icon: "🛣️", cost: { wood: 1 },
@@ -60,7 +59,12 @@ const BUILDINGS = {
   lab: {
     name: "Laboratoire", icon: "🔬", cost: { wood: 30, stone: 20 },
     out: { science: 1 }, only: ["grass"],
-    desc: "Produit de la science pour la recherche",
+    desc: "Produit 1 science",
+  },
+  university: {
+    name: "Université", icon: "🎓", cost: { wood: 60, stone: 40, tools: 10 },
+    tech: "education", out: { science: 3 }, only: ["grass"],
+    desc: "Produit 3 science",
   },
   smelter: {
     name: "Fonderie", icon: "🔥", cost: { wood: 40, stone: 20 },
@@ -72,15 +76,35 @@ const BUILDINGS = {
     tech: "masonry", out: { bricks: 1 }, need: { stone: 2, wood: 1 }, only: ["grass"],
     desc: "2 pierre + 1 bois → 1 brique",
   },
+  cement: {
+    name: "Cimenterie", icon: "🏗️", cost: { wood: 40, stone: 30 },
+    tech: "concrete", out: { bricks: 3 }, need: { stone: 2, coal: 1 }, only: ["grass"],
+    desc: "2 pierre + 1 charbon → 3 briques (plus efficace)",
+  },
   furnace: {
     name: "Haut fourneau", icon: "🏭", cost: { stone: 40, bricks: 20 },
     tech: "metallurgy", out: { steel: 1 }, need: { iron: 2, coal: 2 }, only: ["grass"],
     desc: "2 fer + 2 charbon → 1 acier",
   },
+  workshop: {
+    name: "Atelier", icon: "🛠️", cost: { bricks: 40, steel: 30 },
+    tech: "mechanics", out: { machines: 2 }, need: { tools: 2, steel: 2 }, only: ["grass"],
+    desc: "2 outils + 2 acier → 2 machines",
+  },
   factory: {
     name: "Usine", icon: "🤖", cost: { bricks: 60, steel: 40, tools: 20 },
     tech: "industry", out: { machines: 1 }, need: { steel: 2, bricks: 2 }, only: ["grass"],
     desc: "2 acier + 2 briques → 1 machine",
+  },
+  market: {
+    name: "Marché", icon: "🏪", cost: { wood: 40, bricks: 20 },
+    tech: "commerce", out: { gold: 1 }, need: { food: 2 }, only: ["grass"],
+    desc: "2 nourriture → 1 or",
+  },
+  monument: {
+    name: "Monument", icon: "🗿", cost: { gold: 50, steel: 30, bricks: 60 },
+    tech: "architecture", only: ["grass"],
+    desc: "Grand projet : +100 de score. Bâtis-en autant que possible !",
   },
 };
 
@@ -107,7 +131,27 @@ const TECHS = {
   },
   industry: {
     name: "Industrie", icon: "🤖", cost: 200, req: "metallurgy",
-    desc: "Débloque l'Usine (2 acier + 2 briques → 1 machine). Objectif : 10 machines !",
+    desc: "Débloque l'Usine (2 acier + 2 briques → 1 machine)",
+  },
+  concrete: {
+    name: "Béton", icon: "🏗️", cost: 120, req: "masonry",
+    desc: "Débloque la Cimenterie : 3 briques par cycle au lieu d'1",
+  },
+  mechanics: {
+    name: "Mécanique", icon: "🛠️", cost: 150, req: "industry",
+    desc: "Débloque l'Atelier : 2 machines par cycle au lieu d'1",
+  },
+  commerce: {
+    name: "Commerce", icon: "🏪", cost: 140, req: null,
+    desc: "Débloque le Marché : échange 2 nourriture contre 1 or",
+  },
+  education: {
+    name: "Éducation", icon: "🎓", cost: 200, req: "commerce",
+    desc: "Débloque l'Université : 3 science par cycle au lieu d'1",
+  },
+  architecture: {
+    name: "Architecture", icon: "🗿", cost: 300, req: "concrete",
+    desc: "Débloque les Monuments : +100 de score chacun",
   },
 };
 
@@ -116,20 +160,23 @@ const CITY_LEVEL_COSTS = {
   2: { bricks: 80, tools: 40 },
   3: { bricks: 150, tools: 100 },
   4: { steel: 80, tools: 200 },
+  5: { steel: 150, bricks: 200, gold: 20 },
+  6: { steel: 250, machines: 10, gold: 40 },
+  7: { machines: 30, gold: 80, steel: 400 },
 };
 
 const RES_ICON = {
   wood: "🪵", stone: "🪨", iron: "⚙️", coal: "⚫", food: "🌾",
-  tools: "🔧", bricks: "🧱", steel: "🔩", science: "🔬", machines: "🤖",
+  tools: "🔧", bricks: "🧱", steel: "🔩", science: "🔬", machines: "🤖", gold: "💰",
 };
 const RES_NAME = {
   wood: "bois", stone: "pierre", iron: "fer", coal: "charbon", food: "nourriture",
-  tools: "outils", bricks: "briques", steel: "acier", science: "science", machines: "machines",
+  tools: "outils", bricks: "briques", steel: "acier", science: "science", machines: "machines", gold: "or",
 };
 const CART_ICON = { ...RES_ICON };
 
 const CITY_COST = { wood: 60, stone: 40 };
-const START_RES = { wood: 30, stone: 0, iron: 0, coal: 0, food: 10, tools: 0, bricks: 0, steel: 0, science: 0, machines: 0 };
+const START_RES = { wood: 30, stone: 0, iron: 0, coal: 0, food: 10, tools: 0, bricks: 0, steel: 0, science: 0, machines: 0, gold: 0 };
 
 /* ---------- État du jeu ---------- */
 
@@ -141,7 +188,6 @@ let carts = [];
 let growth = 0;
 let tickCount = 0;
 let paused = false;
-let won = false;
 let buildMode = null;
 let hoverTile = null;
 let logEntries = [];
@@ -174,6 +220,21 @@ function productionMult() {
   return Math.min(3, (1 + 0.05 * cities.reduce((s, c) => s + c.pop, 0)) * (1 + 0.05 * levelBonus));
 }
 
+function score() {
+  let buildings = 0;
+  let monuments = 0;
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      if (!map[y][x].b || map[y][x].b === "road") continue;
+      buildings++;
+      if (map[y][x].b === "monument") monuments++;
+    }
+  }
+  const pop = cities.reduce((s, c) => s + c.pop, 0);
+  const levels = cities.reduce((s, c) => s + c.level - 1, 0);
+  return pop * 2 + buildings * 5 + levels * 25 + techs.size * 20 + monuments * 100;
+}
+
 /* ---------- Génération de carte ---------- */
 
 function blob(cx, cy, radius, terrain) {
@@ -204,7 +265,6 @@ function genMap() {
   techs = new Set();
   growth = 0;
   tickCount = 0;
-  won = false;
   document.getElementById("win-banner").classList.add("hidden");
   logEntries = [];
   addLog("Nouvelle carte générée. Fonde ta première ville !", "good");
@@ -292,11 +352,12 @@ function showInfo(mode) {
   } else if (mode === "demolish") {
     el.textContent = "Clique sur un bâtiment pour le démolir (remboursement 50%).";
   } else if (mode === "upgrade") {
-    const next = Math.min(...cities.map((c) => c.level), MAX_CITY_LEVEL - 1);
-    const cost = cities.length ? CITY_LEVEL_COSTS[next] : null;
-    el.textContent = cities.length
-      ? `Clique sur une ville pour l'améliorer : +1 rayon de territoire, +5% production. Coût niveau ${next + 1} : ${costText(cost)}`
-      : "Fonde d'abord une ville.";
+    if (!cities.length) { el.textContent = "Fonde d'abord une ville."; return; }
+    const c = cities.reduce((a, b) => (a.level <= b.level ? a : b));
+    const cost = c.level < MAX_CITY_LEVEL ? CITY_LEVEL_COSTS[c.level] : null;
+    el.textContent = cost
+      ? `Clique sur une ville pour l'améliorer : +1 rayon, +5% production. Coût niveau ${c.level + 1} : ${costText(cost)}`
+      : "Toutes tes villes sont au niveau maximum (8).";
   } else {
     const b = BUILDINGS[mode];
     el.textContent = `${b.name} (${costText(b.cost)}) : ${b.desc}. Clique sur une case valide.`;
@@ -345,7 +406,9 @@ function placeBuilding(x, y, key) {
   if (!canAfford(b.cost)) { addLog(`Pas assez de ressources (${costText(b.cost)}).`, "bad"); return; }
   pay(b.cost);
   tile.b = key;
-  addLog(`${b.icon} ${b.name} construit.`, "good");
+  addLog(key === "monument"
+    ? `🗿 Monument érigé ! +100 de score.`
+    : `${b.icon} ${b.name} construit.`, "good");
   updateHUD();
 }
 
@@ -366,7 +429,7 @@ function demolish(x, y) {
 function upgradeCity(x, y) {
   const c = cityAt(x, y);
   if (!c) { addLog("Clique directement sur une ville 🏛️ pour l'améliorer.", "bad"); return; }
-  if (c.level >= MAX_CITY_LEVEL) { addLog("Cette ville est déjà au niveau maximum (5).", "bad"); return; }
+  if (c.level >= MAX_CITY_LEVEL) { addLog("Cette ville est déjà au niveau maximum (8).", "bad"); return; }
   const cost = CITY_LEVEL_COSTS[c.level];
   if (!canAfford(cost)) {
     addLog(`Améliorer en niveau ${c.level + 1} coûte ${costText(cost)}.`, "bad");
@@ -442,6 +505,7 @@ function tick() {
         const tile = map[y][x];
         if (!tile.b || tile.b === "road" || tile.b === "city") continue;
         const b = BUILDINGS[tile.b];
+        if (!b.out) continue;
         if (!isConnected(x, y)) continue;
         if (b.tech && !hasTech(b.tech)) continue;
         if (b.need) {
@@ -470,12 +534,6 @@ function tick() {
       c.pop++;
       addLog(`👶 La population grandit ! (${totalPop + 1} habitants, production +5%)`, "good");
     }
-  }
-
-  if (!won && res.machines >= WIN_MACHINES) {
-    won = true;
-    document.getElementById("win-banner").classList.remove("hidden");
-    addLog("🎉 VICTOIRE ! Ton empire produit 10 machines !", "good");
   }
 
   updateHUD();
@@ -553,7 +611,7 @@ function drawBuildings() {
             ctx.fillText(`N${c.level} 👥${c.pop}`, x * TILE + TILE / 2, y * TILE + TILE - 6);
           }
         }
-        if (tile.b !== "city" && !isConnected(x, y)) drawEmoji("⚠️", x, y, 14);
+        if (tile.b !== "city" && b.out && !isConnected(x, y)) drawEmoji("⚠️", x, y, 14);
       }
     }
   }
@@ -634,6 +692,7 @@ function updateHUD() {
     if (el) el.textContent = Math.floor(res[key]);
   }
   document.getElementById("r-pop").textContent = cities.reduce((s, c) => s + c.pop, 0);
+  document.getElementById("r-score").textContent = score();
 
   for (const key of Object.keys(BUILDINGS)) {
     if (key === "city") continue;
@@ -642,11 +701,19 @@ function updateHUD() {
     const b = BUILDINGS[key];
     btn.disabled = (b.tech && !hasTech(b.tech)) || !canAfford(b.cost);
     btn.title = b.tech && !hasTech(b.tech) ? `Nécessite : ${TECHS[b.tech].name}` : b.desc;
+    const lockEl = btn.querySelector(".bname");
+    if (lockEl && b.tech) {
+      lockEl.textContent = `${b.icon} ${b.name}${hasTech(b.tech) ? "" : " 🔒"}`;
+    }
   }
   const cityBtn = document.getElementById("btn-city");
   if (cityBtn) {
     cityBtn.disabled = !(cities.length === 0 || canAfford(cityCost()));
     cityBtn.querySelector(".bcost").textContent = cities.length === 0 ? "gratuit" : costText(cityCost());
+  }
+  const researchBtn = document.getElementById("btn-research");
+  if (researchBtn) {
+    researchBtn.querySelector(".bcost").textContent = `${Math.floor(res.science)} 🔬`;
   }
 }
 
@@ -677,11 +744,12 @@ function buildUI() {
 
   const upgradeBtn = document.createElement("button");
   upgradeBtn.id = "bb-upgrade";
-  upgradeBtn.innerHTML = `<span class="bname">⬆️ Améliorer ville</span><span class="bcost">🧱🔩🔧</span>`;
+  upgradeBtn.innerHTML = `<span class="bname">⬆️ Améliorer ville</span><span class="bcost">jusqu'au niv. 8</span>`;
   upgradeBtn.addEventListener("click", () => setMode("upgrade", upgradeBtn));
   bar.appendChild(upgradeBtn);
 
-  const order = ["road", "farm", "sawmill", "quarry", "mine", "coalmine", "lab", "smelter", "brickyard", "furnace", "factory"];
+  const order = ["road", "farm", "sawmill", "quarry", "mine", "coalmine", "lab", "university",
+    "smelter", "brickyard", "cement", "furnace", "workshop", "factory", "market", "monument"];
   for (const key of order) {
     const b = BUILDINGS[key];
     const btn = document.createElement("button");
@@ -699,7 +767,7 @@ function buildUI() {
 
   const researchBtn = document.createElement("button");
   researchBtn.id = "btn-research";
-  researchBtn.innerHTML = `<span class="bname">🔬 Recherche</span><span class="bcost" id="science-badge">${Math.floor(res.science)} 🔬</span>`;
+  researchBtn.innerHTML = `<span class="bname">🔬 Recherche</span><span class="bcost">${Math.floor(res.science)} 🔬</span>`;
   researchBtn.addEventListener("click", () => {
     renderResearch();
     document.getElementById("research-modal").classList.remove("hidden");
