@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CiviForge — Bâtis ton empire</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <h1>⚙️ CiviForge</h1>
+  <div id="hud">
+    <span class="res" title="Bois">🪵 <b id="r-wood">0</b></span>
+    <span class="res" title="Pierre">🪨 <b id="r-stone">0</b></span>
+    <span class="res" title="Fer">⚙️ <b id="r-iron">0</b></span>
+    <span class="res" title="Nourriture">🌾 <b id="r-food">0</b></span>
+    <span class="res" title="Outils">🔧 <b id="r-tools">0</b> / 25</span>
+    <span class="res" title="Population">👥 <b id="r-pop">0</b></span>
+  </div>
+  <div id="header-actions">
+    <button id="btn-pause" title="Mettre en pause">⏸ Pause</button>
+    <button id="btn-newmap" title="Générer une nouvelle carte">🗺️ Nouvelle carte</button>
+    <button id="btn-help" title="Règles du jeu">❓ Aide</button>
+  </div>
+</header>
+
+<main>
+  <div id="canvas-wrap">
+    <canvas id="game" width="960" height="672"></canvas>
+    <div id="win-banner" class="hidden">🎉 VICTOIRE ! 25 outils produits — ton empire prospère !<br><small>Tu peux continuer à jouer autant que tu veux.</small></div>
+  </div>
+
+  <aside id="panel">
+    <h2>🧰 Actions</h2>
+    <div id="buildbar"></div>
+    <h2>📜 Journal</h2>
+    <ul id="log"></ul>
+    <div id="info">Clique sur un bouton puis sur la carte.</div>
+  </aside>
+</main>
+
+<div id="help-modal" class="hidden">
+  <div class="modal-box">
+    <h2>⚙️ CiviForge — Comment jouer</h2>
+    <ol>
+      <li><b>🏛️ Fonde ta première ville</b> (gratuite) sur une case d'herbe. Elle devient le cœur de ton empire et revendique le territoire autour d'elle (cases dorées).</li>
+      <li><b>🛣️ Pose des routes</b> : un bâtiment n'est rentable que si une route le relie à ta ville. Tu verras des convois transporter les ressources le long des routes.</li>
+      <li><b>Construis sur le bon terrain</b> : 🪓 Scierie sur la forêt, ⛏️ Carrière sur la pierre (montagne), ⚒️ Mine sur le fer, 🌾 Ferme et 🔥 Fonderie sur l'herbe.</li>
+      <li><b>🔥 La fonderie</b> transforme 2 fer + 2 bois en 1 outil. Produis <b>25 outils</b> pour gagner !</li>
+      <li><b>👥 La population</b> mange de la nourriture. Un surplus la fait grandir, et chaque habitant booste toute ta production de +5%.</li>
+      <li><b>💥 Démolir</b> te rembourse la moitié du coût d'un bâtiment.</li>
+    </ol>
+    <p>Astuce : commence par une scierie près de la ville, puis développe routes et production étape par étape, comme une chaîne d'usine !</p>
+    <button id="btn-close-help">C'est parti !</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
