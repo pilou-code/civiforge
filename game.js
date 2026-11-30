@@ -1,5 +1,6 @@
 /* ============================================================
-   CiviForge — mélange Civ (villes, territoire) + Factorio (logistique)
+   CiviForge v2 — Civ (villes, territoire, niveaux) + Factorio
+   (chaînes de production, logistique) + arbre de recherche
    ============================================================ */
 
 "use strict";
@@ -10,22 +11,22 @@ const TILE = 48;
 const COLS = 20;
 const ROWS = 14;
 const TICK_MS = 1000;
-const CART_SPEED = 8; // cases par seconde
-const WIN_TOOLS = 25;
-const CITY_RADIUS = 2;
+const WIN_MACHINES = 10;
+const MAX_CITY_LEVEL = 5;
 
 const TERRAIN = {
   grass:  { color: "#79a852", name: "herbe" },
   forest: { color: "#5d8a44", name: "forêt" },
   stone:  { color: "#9aa0a6", name: "gisement de pierre" },
   iron:   { color: "#a0785a", name: "gisement de fer" },
+  coal:   { color: "#6b7280", name: "gisement de charbon" },
   water:  { color: "#4a90d9", name: "eau" },
 };
 
 const BUILDINGS = {
   city: {
     name: "Ville", icon: "🏛️", cost: null,
-    desc: "Cœur de l'empire",
+    desc: "Cœur de l'empire, améliorable",
   },
   road: {
     name: "Route", icon: "🛣️", cost: { wood: 1 },
@@ -47,46 +48,133 @@ const BUILDINGS = {
     desc: "Produit de la pierre (sur gisement)",
   },
   mine: {
-    name: "Mine", icon: "⚒️", cost: { wood: 30, stone: 10 },
+    name: "Mine de fer", icon: "⚒️", cost: { wood: 30, stone: 10 },
     out: { iron: 2 }, only: ["iron"],
     desc: "Produit du fer (sur gisement)",
+  },
+  coalmine: {
+    name: "Mine de charbon", icon: "🕳️", cost: { wood: 30, stone: 10 },
+    out: { coal: 2 }, only: ["coal"],
+    desc: "Produit du charbon (sur gisement)",
+  },
+  lab: {
+    name: "Laboratoire", icon: "🔬", cost: { wood: 30, stone: 20 },
+    out: { science: 1 }, only: ["grass"],
+    desc: "Produit de la science pour la recherche",
   },
   smelter: {
     name: "Fonderie", icon: "🔥", cost: { wood: 40, stone: 20 },
     out: { tools: 1 }, need: { iron: 2, wood: 2 }, only: ["grass"],
     desc: "2 fer + 2 bois → 1 outil",
   },
+  brickyard: {
+    name: "Briqueterie", icon: "🧱", cost: { wood: 30, stone: 20 },
+    tech: "masonry", out: { bricks: 1 }, need: { stone: 2, wood: 1 }, only: ["grass"],
+    desc: "2 pierre + 1 bois → 1 brique",
+  },
+  furnace: {
+    name: "Haut fourneau", icon: "🏭", cost: { stone: 40, bricks: 20 },
+    tech: "metallurgy", out: { steel: 1 }, need: { iron: 2, coal: 2 }, only: ["grass"],
+    desc: "2 fer + 2 charbon → 1 acier",
+  },
+  factory: {
+    name: "Usine", icon: "🤖", cost: { bricks: 60, steel: 40, tools: 20 },
+    tech: "industry", out: { machines: 1 }, need: { steel: 2, bricks: 2 }, only: ["grass"],
+    desc: "2 acier + 2 briques → 1 machine",
+  },
 };
 
-const CART_ICON = { food: "🌾", wood: "🪵", stone: "🪨", iron: "⚙️", tools: "🔧" };
-const RES_ICON = { wood: "🪵", stone: "🪨", iron: "⚙️", food: "🌾", tools: "🔧" };
-const RES_NAME = { wood: "bois", stone: "pierre", iron: "fer", food: "nourriture", tools: "outils" };
+const TECHS = {
+  masonry: {
+    name: "Maçonnerie", icon: "🧱", cost: 40, req: null,
+    desc: "Débloque la Briqueterie (2 pierre + 1 bois → 1 brique)",
+  },
+  metallurgy: {
+    name: "Métallurgie", icon: "🏭", cost: 90, req: "masonry",
+    desc: "Débloque le Haut fourneau (2 fer + 2 charbon → 1 acier)",
+  },
+  agronomy: {
+    name: "Agronomie", icon: "🌾", cost: 60, req: null,
+    desc: "Les fermes produisent +50% de nourriture",
+  },
+  logistics: {
+    name: "Logistique", icon: "🚚", cost: 80, req: null,
+    desc: "Les convois circulent 2× plus vite",
+  },
+  expansion: {
+    name: "Expansion", icon: "🗺️", cost: 100, req: null,
+    desc: "Les nouvelles villes coûtent 50% moins cher",
+  },
+  industry: {
+    name: "Industrie", icon: "🤖", cost: 200, req: "metallurgy",
+    desc: "Débloque l'Usine (2 acier + 2 briques → 1 machine). Objectif : 10 machines !",
+  },
+};
+
+const CITY_LEVEL_COSTS = {
+  1: { bricks: 40 },
+  2: { bricks: 80, tools: 40 },
+  3: { bricks: 150, tools: 100 },
+  4: { steel: 80, tools: 200 },
+};
+
+const RES_ICON = {
+  wood: "🪵", stone: "🪨", iron: "⚙️", coal: "⚫", food: "🌾",
+  tools: "🔧", bricks: "🧱", steel: "🔩", science: "🔬", machines: "🤖",
+};
+const RES_NAME = {
+  wood: "bois", stone: "pierre", iron: "fer", coal: "charbon", food: "nourriture",
+  tools: "outils", bricks: "briques", steel: "acier", science: "science", machines: "machines",
+};
+const CART_ICON = { ...RES_ICON };
 
 const CITY_COST = { wood: 60, stone: 40 };
-const START_RES = { wood: 30, stone: 0, iron: 0, food: 10, tools: 0 };
+const START_RES = { wood: 30, stone: 0, iron: 0, coal: 0, food: 10, tools: 0, bricks: 0, steel: 0, science: 0, machines: 0 };
 
 /* ---------- État du jeu ---------- */
 
 let map = [];
 let cities = [];
 let res = { ...START_RES };
+let techs = new Set();
 let carts = [];
 let growth = 0;
 let tickCount = 0;
 let paused = false;
 let won = false;
-let buildMode = null; // 'city' | 'demolish' | clé de BUILDINGS
+let buildMode = null;
 let hoverTile = null;
 let logEntries = [];
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-/* ---------- Génération de carte ---------- */
+/* ---------- Aides ---------- */
 
 function rnd(n) { return Math.floor(Math.random() * n); }
-
 function inBounds(x, y) { return x >= 0 && y >= 0 && x < COLS && y < ROWS; }
+function isCity(x, y) { return cities.some((c) => c.x === x && c.y === y); }
+function cityAt(x, y) { return cities.find((c) => c.x === x && c.y === y) || null; }
+function hasTech(key) { return techs.has(key); }
+function cartSpeed() { return hasTech("logistics") ? 16 : 8; }
+function cityCost() {
+  const cost = { ...CITY_COST };
+  if (hasTech("expansion")) for (const k of Object.keys(cost)) cost[k] = Math.ceil(cost[k] / 2);
+  return cost;
+}
+function cityRadius(c) { return 1 + c.level; }
+
+function insideTerritory(x, y) {
+  return cities.some((c) => Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) <= cityRadius(c));
+}
+
+function productionMult() {
+  let levelBonus = 0;
+  for (const c of cities) levelBonus += c.level - 1;
+  return Math.min(3, (1 + 0.05 * cities.reduce((s, c) => s + c.pop, 0)) * (1 + 0.05 * levelBonus));
+}
+
+/* ---------- Génération de carte ---------- */
 
 function blob(cx, cy, radius, terrain) {
   for (let y = cy - radius; y <= cy + radius; y++) {
@@ -107,11 +195,13 @@ function genMap() {
   }
   for (let i = 0; i < 3; i++) blob(rnd(COLS), rnd(ROWS), 1 + rnd(2), "water");
   for (let i = 0; i < 6; i++) blob(rnd(COLS), rnd(ROWS), 1 + rnd(2), "forest");
-  for (let i = 0; i < 4; i++) blob(rnd(COLS), rnd(ROWS), 0 + rnd(2), "stone");
-  for (let i = 0; i < 4; i++) blob(rnd(COLS), rnd(ROWS), 0 + rnd(2), "iron");
+  for (let i = 0; i < 4; i++) blob(rnd(COLS), rnd(ROWS), rnd(2), "stone");
+  for (let i = 0; i < 4; i++) blob(rnd(COLS), rnd(ROWS), rnd(2), "iron");
+  for (let i = 0; i < 4; i++) blob(rnd(COLS), rnd(ROWS), rnd(2), "coal");
   cities = [];
   carts = [];
   res = { ...START_RES };
+  techs = new Set();
   growth = 0;
   tickCount = 0;
   won = false;
@@ -120,24 +210,8 @@ function genMap() {
   addLog("Nouvelle carte générée. Fonde ta première ville !", "good");
 }
 
-/* ---------- Territoire & connexion ---------- */
+/* ---------- Logistique : chemins routes ↔ ville ---------- */
 
-function isCity(x, y) { return cities.some((c) => c.x === x && c.y === y); }
-
-function insideTerritory(x, y) {
-  return cities.some((c) => Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) <= CITY_RADIUS);
-}
-
-function nearestCity(x, y) {
-  let best = null, bestD = Infinity;
-  for (const c of cities) {
-    const d = Math.max(Math.abs(c.x - x), Math.abs(c.y - y));
-    if (d < bestD) { bestD = d; best = c; }
-  }
-  return best;
-}
-
-/* Recherche du chemin route → ville le plus court (BFS) */
 function findPath(sx, sy) {
   if (isCity(sx, sy)) return [{ x: sx, y: sy }];
   const prev = new Map();
@@ -152,8 +226,7 @@ function findPath(sx, sy) {
       const key = nx + "," + ny;
       if (seen.has(key)) continue;
       const tile = map[ny][nx];
-      const passable = tile.b === "road" || isCity(nx, ny);
-      if (!passable) continue;
+      if (!(tile.b === "road" || isCity(nx, ny))) continue;
       seen.add(key);
       prev.set(key, cur);
       if (isCity(nx, ny)) {
@@ -172,12 +245,7 @@ function findPath(sx, sy) {
 }
 
 function isConnected(x, y) {
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const nx = x + dx;
-    const ny = y + dy;
-    if (inBounds(nx, ny) && (map[ny][nx].b === "road" || isCity(nx, ny))) return true;
-  }
-  return false;
+  return findPath(x, y) !== null;
 }
 
 /* ---------- Actions du joueur ---------- */
@@ -197,9 +265,15 @@ function pay(cost) {
   for (const [k, v] of Object.entries(cost)) res[k] -= v;
 }
 
+function clearModes() {
+  buildMode = null;
+  document.querySelectorAll("#buildbar button").forEach((b) => b.classList.remove("active"));
+  showInfo(null);
+}
+
 function setMode(mode, btn) {
   buildMode = buildMode === mode ? null : mode;
-  document.querySelectorAll("#buildbar button, #btn-city").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll("#buildbar button").forEach((b) => b.classList.remove("active"));
   if (buildMode) {
     btn.classList.add("active");
     showInfo(mode);
@@ -214,9 +288,15 @@ function showInfo(mode) {
   if (mode === "city") {
     el.textContent = cities.length === 0
       ? "Clique sur une case d'HERBE pour fonder ta ville (gratuit)."
-      : `Clique sur une case d'herbe pour fonder une ville (${costText(CITY_COST)}).`;
+      : `Clique sur une case d'herbe libre pour fonder une ville (${costText(cityCost())}).`;
   } else if (mode === "demolish") {
     el.textContent = "Clique sur un bâtiment pour le démolir (remboursement 50%).";
+  } else if (mode === "upgrade") {
+    const next = Math.min(...cities.map((c) => c.level), MAX_CITY_LEVEL - 1);
+    const cost = cities.length ? CITY_LEVEL_COSTS[next] : null;
+    el.textContent = cities.length
+      ? `Clique sur une ville pour l'améliorer : +1 rayon de territoire, +5% production. Coût niveau ${next + 1} : ${costText(cost)}`
+      : "Fonde d'abord une ville.";
   } else {
     const b = BUILDINGS[mode];
     el.textContent = `${b.name} (${costText(b.cost)}) : ${b.desc}. Clique sur une case valide.`;
@@ -229,21 +309,29 @@ function foundCity(x, y) {
     return;
   }
   if (isCity(x, y)) { addLog("Il y a déjà une ville ici.", "bad"); return; }
-  const cost = cities.length === 0 ? null : CITY_COST;
-  if (!canAfford(cost)) { addLog(`Pas assez de ressources pour une nouvelle ville (${costText(CITY_COST)}).`, "bad"); return; }
+  const first = cities.length === 0;
+  const cost = first ? null : cityCost();
+  if (!canAfford(cost)) {
+    addLog(`Nouvelle ville : il faut ${costText(cost)}. Continue à produire !`, "bad");
+    return;
+  }
   pay(cost);
   map[y][x].b = "city";
-  cities.push({ x, y, pop: cities.length === 0 ? 3 : 1 });
-  buildMode = null;
-  document.querySelectorAll("#buildbar button, #btn-city").forEach((b) => b.classList.remove("active"));
-  showInfo(null);
-  addLog(cities.length === 1 ? "🏛️ Première ville fondée ! Construis des routes et des bâtiments autour." : "🏛️ Nouvelle ville fondée !", "good");
+  cities.push({ x, y, level: 1, pop: first ? 3 : 1 });
+  clearModes();
+  addLog(first
+    ? "🏛️ Première ville fondée ! Construis des routes et des bâtiments autour."
+    : `🏛️ Nouvelle ville fondée ! (${costText(cost)})`, "good");
   updateHUD();
 }
 
 function placeBuilding(x, y, key) {
   const b = BUILDINGS[key];
   const tile = map[y][x];
+  if (b.tech && !hasTech(b.tech)) {
+    addLog(`${b.name} nécessite la technologie ${TECHS[b.tech].name} 🔬.`, "bad");
+    return;
+  }
   if (tile.t === "water") { addLog("Impossible de construire sur l'eau.", "bad"); return; }
   if (tile.b) { addLog("Cette case est déjà occupée.", "bad"); return; }
   if (b.only && !b.only.includes(tile.t)) {
@@ -251,7 +339,7 @@ function placeBuilding(x, y, key) {
     return;
   }
   if (key !== "road" && !insideTerritory(x, y)) {
-    addLog("Hors territoire ! Les bâtiments doivent être près d'une ville (cases dorées).", "bad");
+    addLog("Hors territoire ! Les bâtiments doivent être dans les cases dorées d'une ville.", "bad");
     return;
   }
   if (!canAfford(b.cost)) { addLog(`Pas assez de ressources (${costText(b.cost)}).`, "bad"); return; }
@@ -275,33 +363,96 @@ function demolish(x, y) {
   updateHUD();
 }
 
+function upgradeCity(x, y) {
+  const c = cityAt(x, y);
+  if (!c) { addLog("Clique directement sur une ville 🏛️ pour l'améliorer.", "bad"); return; }
+  if (c.level >= MAX_CITY_LEVEL) { addLog("Cette ville est déjà au niveau maximum (5).", "bad"); return; }
+  const cost = CITY_LEVEL_COSTS[c.level];
+  if (!canAfford(cost)) {
+    addLog(`Améliorer en niveau ${c.level + 1} coûte ${costText(cost)}.`, "bad");
+    return;
+  }
+  pay(cost);
+  c.level++;
+  clearModes();
+  addLog(`⬆️ Ville améliorée au niveau ${c.level} ! Territoire élargi, production +5%.`, "good");
+  updateHUD();
+}
+
+/* ---------- Recherche ---------- */
+
+function techAvailable(key) {
+  const t = TECHS[key];
+  return !hasTech(key) && (!t.req || hasTech(t.req));
+}
+
+function buyTech(key) {
+  const t = TECHS[key];
+  if (hasTech(key)) return;
+  if (t.req && !hasTech(t.req)) { addLog(`${t.name} nécessite d'abord : ${TECHS[t.req].name}.`, "bad"); return; }
+  if (res.science < t.cost) { addLog(`Il faut ${t.cost} 🔬 pour rechercher ${t.name}.`, "bad"); return; }
+  res.science -= t.cost;
+  techs.add(key);
+  addLog(`🔬 Recherche terminée : ${t.name} ! ${t.desc}`, "good");
+  renderResearch();
+  buildUI();
+  updateHUD();
+}
+
+function renderResearch() {
+  document.getElementById("science-amount").textContent = Math.floor(res.science);
+  const list = document.getElementById("tech-list");
+  list.innerHTML = "";
+  for (const [key, t] of Object.entries(TECHS)) {
+    const card = document.createElement("div");
+    card.className = "tech-card" + (hasTech(key) ? " owned" : "");
+    const locked = t.req && !hasTech(t.req);
+    let html = `<div class="tech-head"><span>${t.icon} ${t.name}</span>`;
+    if (hasTech(key)) html += `<span class="tech-state ok">✅ Débloqué</span>`;
+    else if (locked) html += `<span class="tech-state lock">🔒 ${TECHS[t.req].name}</span>`;
+    else html += `<span class="tech-state cost">${t.cost} 🔬</span>`;
+    html += `</div><div class="tech-desc">${t.desc}</div>`;
+    if (!hasTech(key) && !locked) {
+      html += `<button data-tech="${key}" ${res.science < t.cost ? "disabled" : ""}>Rechercher</button>`;
+    }
+    card.innerHTML = html;
+    list.appendChild(card);
+  }
+  list.querySelectorAll("button[data-tech]").forEach((btn) => {
+    btn.addEventListener("click", () => buyTech(btn.dataset.tech));
+  });
+}
+
 /* ---------- Simulation ---------- */
 
 function tick() {
   if (paused) return;
   tickCount++;
-  const totalPop = cities.reduce((s, c) => s + c.pop, 0);
-  if (!cities.length) return;
+  if (!cities.length) { updateHUD(); return; }
 
-  const mult = Math.min(2, 1 + 0.05 * totalPop);
+  const totalPop = cities.reduce((s, c) => s + c.pop, 0);
+  const mult = productionMult();
 
   for (const c of cities) {
-    for (let dy = -CITY_RADIUS; dy <= CITY_RADIUS; dy++) {
-      for (let dx = -CITY_RADIUS; dx <= CITY_RADIUS; dx++) {
+    const r = cityRadius(c);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
         const x = c.x + dx, y = c.y + dy;
         if (!inBounds(x, y)) continue;
         const tile = map[y][x];
         if (!tile.b || tile.b === "road" || tile.b === "city") continue;
         const b = BUILDINGS[tile.b];
         if (!isConnected(x, y)) continue;
+        if (b.tech && !hasTech(b.tech)) continue;
         if (b.need) {
-          const hasAll = Object.entries(b.need).every(([k, v]) => res[k] >= v);
-          if (!hasAll) continue;
+          if (!Object.entries(b.need).every(([k, v]) => res[k] >= v)) continue;
           for (const [k, v] of Object.entries(b.need)) res[k] -= v;
-          spawnCart(x, y, "tools", b.out.tools);
+          const [outKey, outVal] = Object.entries(b.out)[0];
+          spawnCart(x, y, outKey, outVal);
         } else {
           const [key, base] = Object.entries(b.out)[0];
-          spawnCart(x, y, key, Math.max(1, Math.round(base * mult)));
+          const amount = key === "food" && hasTech("agronomy") ? base * 1.5 : base;
+          spawnCart(x, y, key, Math.max(1, Math.round(amount * mult)));
         }
       }
     }
@@ -321,10 +472,10 @@ function tick() {
     }
   }
 
-  if (!won && res.tools >= WIN_TOOLS) {
+  if (!won && res.machines >= WIN_MACHINES) {
     won = true;
     document.getElementById("win-banner").classList.remove("hidden");
-    addLog("🎉 VICTOIRE ! Ton empire produit 25 outils !", "good");
+    addLog("🎉 VICTOIRE ! Ton empire produit 10 machines !", "good");
   }
 
   updateHUD();
@@ -338,13 +489,29 @@ function spawnCart(x, y, key, amount) {
 
 /* ---------- Rendu ---------- */
 
-function tileColor(tile) {
-  return TERRAIN[tile.t].color;
+function drawOre(x, y, color) {
+  ctx.fillStyle = color;
+  const spots = [[14, 14], [30, 20], [20, 32]];
+  for (const [ox, oy] of spots) {
+    ctx.beginPath();
+    ctx.arc(x * TILE + ox, y * TILE + oy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawEmoji(txt, x, y, size, alpha, px, py) {
+  ctx.save();
+  if (alpha !== undefined) ctx.globalAlpha = alpha;
+  ctx.font = size + "px serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(txt, px !== undefined ? px : x * TILE + TILE / 2, py !== undefined ? py : y * TILE + TILE / 2 + 1);
+  ctx.restore();
 }
 
 function drawTileBase(x, y) {
   const tile = map[y][x];
-  ctx.fillStyle = tileColor(tile);
+  ctx.fillStyle = TERRAIN[tile.t].color;
   ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
   ctx.strokeStyle = "rgba(0,0,0,0.12)";
   ctx.strokeRect(x * TILE + 0.5, y * TILE + 0.5, TILE - 1, TILE - 1);
@@ -355,32 +522,13 @@ function drawTileBase(x, y) {
   }
 
   if (tile.t === "forest") drawEmoji("🌲", x, y, 26);
-  if (tile.t === "stone") { drawEmoji("⛰️", x, y, 22); }
-  if (tile.t === "iron") drawOre(x, y);
+  if (tile.t === "stone") drawEmoji("⛰️", x, y, 22);
+  if (tile.t === "iron") drawOre(x, y, "#3d2f26");
+  if (tile.t === "coal") drawOre(x, y, "#111418");
   if (tile.t === "water") {
     ctx.fillStyle = "rgba(255,255,255,0.15)";
     ctx.fillRect(x * TILE + 8, y * TILE + 22, TILE - 16, 3);
   }
-}
-
-function drawOre(x, y) {
-  ctx.fillStyle = "#3d2f26";
-  const spots = [[14, 14], [30, 20], [20, 32]];
-  for (const [ox, oy] of spots) {
-    ctx.beginPath();
-    ctx.arc(x * TILE + ox, y * TILE + oy, 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawEmoji(txt, x, y, size, alpha) {
-  ctx.save();
-  if (alpha !== undefined) ctx.globalAlpha = alpha;
-  ctx.font = size + "px serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(txt, x * TILE + TILE / 2, y * TILE + TILE / 2 + 1);
-  ctx.restore();
 }
 
 function drawBuildings() {
@@ -397,13 +545,12 @@ function drawBuildings() {
         const b = BUILDINGS[tile.b];
         drawEmoji(b.icon, x, y, tile.b === "city" ? 30 : 26);
         if (tile.b === "city") {
-          const c = cities.find((cc) => cc.x === x && cc.y === y);
+          const c = cityAt(x, y);
           if (c) {
-            ctx.font = "bold 11px sans-serif";
+            ctx.font = "bold 10px sans-serif";
             ctx.textAlign = "center";
             ctx.fillStyle = "rgba(0,0,0,0.55)";
-            const label = "👥" + c.pop;
-            ctx.fillText(label, x * TILE + TILE / 2, y * TILE + TILE - 6);
+            ctx.fillText(`N${c.level} 👥${c.pop}`, x * TILE + TILE / 2, y * TILE + TILE - 6);
           }
         }
         if (tile.b !== "city" && !isConnected(x, y)) drawEmoji("⚠️", x, y, 14);
@@ -413,8 +560,9 @@ function drawBuildings() {
 }
 
 function drawCarts(dt) {
+  const speed = cartSpeed();
   for (const cart of carts) {
-    cart.t += dt * CART_SPEED;
+    cart.t += dt * speed;
     const maxT = cart.path.length - 1;
     if (cart.t >= maxT) {
       res[cart.key] += cart.amount;
@@ -448,15 +596,20 @@ function drawHover() {
   let ok = true;
   if (buildMode === "city") ok = tile.t === "grass" && !tile.b;
   else if (buildMode === "demolish") ok = !!tile.b && !isCity(x, y);
+  else if (buildMode === "upgrade") ok = isCity(x, y);
   else {
     const b = BUILDINGS[buildMode];
     ok = tile.t !== "water" && !tile.b && (!b.only || b.only.includes(tile.t)) && (buildMode === "road" || insideTerritory(x, y));
   }
   ctx.fillStyle = ok ? "rgba(125, 201, 94, 0.4)" : "rgba(224, 86, 79, 0.4)";
   ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
-  if (buildMode !== "demolish") {
-    const icon = buildMode === "city" ? "🏛️" : BUILDINGS[buildMode].icon;
-    drawEmoji(icon, x, y, 26, 0.6);
+  if (buildMode === "upgrade" && ok) {
+    ctx.strokeStyle = "#e8a33d";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4);
+    ctx.lineWidth = 1;
+  } else if (buildMode !== "demolish" && buildMode !== "upgrade") {
+    drawEmoji(BUILDINGS[buildMode].icon, x, y, 26, 0.6);
   }
 }
 
@@ -476,20 +629,25 @@ function draw() {
 /* ---------- HUD & journal ---------- */
 
 function updateHUD() {
-  document.getElementById("r-wood").textContent = Math.floor(res.wood);
-  document.getElementById("r-stone").textContent = Math.floor(res.stone);
-  document.getElementById("r-iron").textContent = Math.floor(res.iron);
-  document.getElementById("r-food").textContent = Math.floor(res.food);
-  document.getElementById("r-tools").textContent = Math.floor(res.tools);
+  for (const key of Object.keys(RES_ICON)) {
+    const el = document.getElementById("r-" + key);
+    if (el) el.textContent = Math.floor(res[key]);
+  }
   document.getElementById("r-pop").textContent = cities.reduce((s, c) => s + c.pop, 0);
 
   for (const key of Object.keys(BUILDINGS)) {
     if (key === "city") continue;
     const btn = document.getElementById("bb-" + key);
-    if (btn) btn.disabled = !canAfford(BUILDINGS[key].cost);
+    if (!btn) continue;
+    const b = BUILDINGS[key];
+    btn.disabled = (b.tech && !hasTech(b.tech)) || !canAfford(b.cost);
+    btn.title = b.tech && !hasTech(b.tech) ? `Nécessite : ${TECHS[b.tech].name}` : b.desc;
   }
   const cityBtn = document.getElementById("btn-city");
-  if (cityBtn) cityBtn.disabled = !(cities.length === 0 || canAfford(CITY_COST));
+  if (cityBtn) {
+    cityBtn.disabled = !(cities.length === 0 || canAfford(cityCost()));
+    cityBtn.querySelector(".bcost").textContent = cities.length === 0 ? "gratuit" : costText(cityCost());
+  }
 }
 
 function addLog(msg, cls) {
@@ -509,19 +667,26 @@ function addLog(msg, cls) {
 
 function buildUI() {
   const bar = document.getElementById("buildbar");
+  bar.innerHTML = "";
 
   const cityBtn = document.createElement("button");
   cityBtn.id = "btn-city";
-  cityBtn.innerHTML = `<span class="bname">🏛️ Fonder une ville</span><span class="bcost">${costText(null)}</span>`;
+  cityBtn.innerHTML = `<span class="bname">🏛️ Fonder une ville</span><span class="bcost">gratuit</span>`;
   cityBtn.addEventListener("click", () => setMode("city", cityBtn));
   bar.appendChild(cityBtn);
 
-  const order = ["road", "farm", "sawmill", "quarry", "mine", "smelter"];
+  const upgradeBtn = document.createElement("button");
+  upgradeBtn.id = "bb-upgrade";
+  upgradeBtn.innerHTML = `<span class="bname">⬆️ Améliorer ville</span><span class="bcost">🧱🔩🔧</span>`;
+  upgradeBtn.addEventListener("click", () => setMode("upgrade", upgradeBtn));
+  bar.appendChild(upgradeBtn);
+
+  const order = ["road", "farm", "sawmill", "quarry", "mine", "coalmine", "lab", "smelter", "brickyard", "furnace", "factory"];
   for (const key of order) {
     const b = BUILDINGS[key];
     const btn = document.createElement("button");
     btn.id = "bb-" + key;
-    btn.innerHTML = `<span class="bname">${b.icon} ${b.name}</span><span class="bcost">${costText(b.cost)}</span>`;
+    btn.innerHTML = `<span class="bname">${b.icon} ${b.name}${b.tech && !hasTech(b.tech) ? " 🔒" : ""}</span><span class="bcost">${costText(b.cost)}</span>`;
     btn.addEventListener("click", () => setMode(key, btn));
     bar.appendChild(btn);
   }
@@ -531,6 +696,17 @@ function buildUI() {
   demoBtn.innerHTML = `<span class="bname">💥 Démolir</span><span class="bcost">+50%</span>`;
   demoBtn.addEventListener("click", () => setMode("demolish", demoBtn));
   bar.appendChild(demoBtn);
+
+  const researchBtn = document.createElement("button");
+  researchBtn.id = "btn-research";
+  researchBtn.innerHTML = `<span class="bname">🔬 Recherche</span><span class="bcost" id="science-badge">${Math.floor(res.science)} 🔬</span>`;
+  researchBtn.addEventListener("click", () => {
+    renderResearch();
+    document.getElementById("research-modal").classList.remove("hidden");
+  });
+  bar.appendChild(researchBtn);
+
+  updateHUD();
 }
 
 function canvasPos(e) {
@@ -553,6 +729,7 @@ canvas.addEventListener("click", (e) => {
   if (!inBounds(p.x, p.y) || !buildMode) return;
   if (buildMode === "city") foundCity(p.x, p.y);
   else if (buildMode === "demolish") demolish(p.x, p.y);
+  else if (buildMode === "upgrade") upgradeCity(p.x, p.y);
   else placeBuilding(p.x, p.y, buildMode);
 });
 
@@ -565,7 +742,7 @@ document.getElementById("btn-pause").addEventListener("click", (e) => {
 document.getElementById("btn-newmap").addEventListener("click", () => {
   if (confirm("Générer une nouvelle carte ? La partie en cours sera perdue.")) {
     genMap();
-    updateHUD();
+    buildUI();
   }
 });
 
@@ -575,6 +752,10 @@ document.getElementById("btn-help").addEventListener("click", () => {
 
 document.getElementById("btn-close-help").addEventListener("click", () => {
   document.getElementById("help-modal").classList.add("hidden");
+});
+
+document.getElementById("btn-close-research").addEventListener("click", () => {
+  document.getElementById("research-modal").classList.add("hidden");
 });
 
 /* ---------- Démarrage ---------- */

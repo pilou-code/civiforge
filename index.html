@@ -14,8 +14,13 @@
     <span class="res" title="Bois">🪵 <b id="r-wood">0</b></span>
     <span class="res" title="Pierre">🪨 <b id="r-stone">0</b></span>
     <span class="res" title="Fer">⚙️ <b id="r-iron">0</b></span>
+    <span class="res" title="Charbon">⚫ <b id="r-coal">0</b></span>
     <span class="res" title="Nourriture">🌾 <b id="r-food">0</b></span>
-    <span class="res" title="Outils">🔧 <b id="r-tools">0</b> / 25</span>
+    <span class="res" title="Outils">🔧 <b id="r-tools">0</b></span>
+    <span class="res" title="Briques">🧱 <b id="r-bricks">0</b></span>
+    <span class="res" title="Acier">🔩 <b id="r-steel">0</b></span>
+    <span class="res" title="Science">🔬 <b id="r-science">0</b></span>
+    <span class="res" title="Machines — objectif 10">🤖 <b id="r-machines">0</b> / 10</span>
     <span class="res" title="Population">👥 <b id="r-pop">0</b></span>
   </div>
   <div id="header-actions">
@@ -28,7 +33,7 @@
 <main>
   <div id="canvas-wrap">
     <canvas id="game" width="960" height="672"></canvas>
-    <div id="win-banner" class="hidden">🎉 VICTOIRE ! 25 outils produits — ton empire prospère !<br><small>Tu peux continuer à jouer autant que tu veux.</small></div>
+    <div id="win-banner" class="hidden">🎉 VICTOIRE ! 10 machines produites — ton empire industriel prospère !<br><small>Tu peux continuer à jouer autant que tu veux.</small></div>
   </div>
 
   <aside id="panel">
@@ -44,15 +49,32 @@
   <div class="modal-box">
     <h2>⚙️ CiviForge — Comment jouer</h2>
     <ol>
-      <li><b>🏛️ Fonde ta première ville</b> (gratuite) sur une case d'herbe. Elle devient le cœur de ton empire et revendique le territoire autour d'elle (cases dorées).</li>
-      <li><b>🛣️ Pose des routes</b> : un bâtiment n'est rentable que si une route le relie à ta ville. Tu verras des convois transporter les ressources le long des routes.</li>
-      <li><b>Construis sur le bon terrain</b> : 🪓 Scierie sur la forêt, ⛏️ Carrière sur la pierre (montagne), ⚒️ Mine sur le fer, 🌾 Ferme et 🔥 Fonderie sur l'herbe.</li>
-      <li><b>🔥 La fonderie</b> transforme 2 fer + 2 bois en 1 outil. Produis <b>25 outils</b> pour gagner !</li>
-      <li><b>👥 La population</b> mange de la nourriture. Un surplus la fait grandir, et chaque habitant booste toute ta production de +5%.</li>
-      <li><b>💥 Démolir</b> te rembourse la moitié du coût d'un bâtiment.</li>
+      <li><b>🏛️ Fonde ta première ville</b> (gratuite) sur une case d'herbe. Elle revendique le territoire autour d'elle (cases dorées). Les villes suivantes sont payantes (🪵🪨) — la technologie <b>Expansion</b> les rend 50% moins chères.</li>
+      <li><b>🛣️ Pose des routes</b> : un bâtiment ne produit que si une route le relie à ta ville. Les convois transportent les ressources visuellement.</li>
+      <li><b>Exploite le bon terrain</b> : 🪓 Scierie sur la forêt, ⛏️ Carrière sur la pierre, ⚒️ Mine de fer, 🕳️ Mine de charbon, 🌾 Ferme et 🔬 Laboratoire sur l'herbe.</li>
+      <li><b>⛓️ Chaînes de production</b> :
+        <ul>
+          <li>🔥 Fonderie : 2 fer + 2 bois → 1 <b>outil</b></li>
+          <li>🧱 Briqueterie (tech Maçonnerie) : 2 pierre + 1 bois → 1 <b>brique</b></li>
+          <li>🏭 Haut fourneau (tech Métallurgie) : 2 fer + 2 charbon → 1 <b>acier</b></li>
+          <li>🤖 Usine (tech Industrie) : 2 acier + 2 briques → 1 <b>machine</b></li>
+        </ul>
+      </li>
+      <li><b>⬆️ Améliore tes villes</b> : chaque niveau élargit le territoire (+1 rayon) et booste la production (+5%). Les briques, outils et acier servent aux améliorations.</li>
+      <li><b>🔬 Recherche</b> : les laboratoires produisent de la science. Dépense-la dans l'arbre de recherche pour débloquer briques, acier, usines, convois rapides…</li>
+      <li><b>👥 Population</b> : elle mange de la nourriture. Un surplus la fait grandir (+5% production par habitant).</li>
+      <li><b>🏆 Victoire</b> : produis <b>10 machines 🤖</b> !</li>
     </ol>
-    <p>Astuce : commence par une scierie près de la ville, puis développe routes et production étape par étape, comme une chaîne d'usine !</p>
+    <p>Astuce : bois → pierre → fer → outils d'abord ; puis science → Maçonnerie → Métallurgie → Industrie. Améliore ta ville pour étendre le territoire vers les gisements !</p>
     <button id="btn-close-help">C'est parti !</button>
+  </div>
+</div>
+
+<div id="research-modal" class="hidden">
+  <div class="modal-box">
+    <h2>🔬 Arbre de recherche — Science : <span id="science-amount">0</span></h2>
+    <div id="tech-list"></div>
+    <button id="btn-close-research">Fermer</button>
   </div>
 </div>
 

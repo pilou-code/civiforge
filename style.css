@@ -162,6 +162,42 @@ canvas {
 .modal-box p { font-size: 13px; color: #b8c0ca; margin-bottom: 16px; }
 #btn-close-help { background: var(--accent); color: #1a1a1a; font-weight: bold; width: 100%; padding: 10px; }
 
+#research-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+#tech-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+
+.tech-card {
+  background: var(--panel2);
+  border: 1px solid #38414f;
+  border-radius: 8px;
+  padding: 10px;
+}
+.tech-card.owned { border-color: var(--good); }
+
+.tech-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: bold;
+  font-size: 14px;
+}
+.tech-state.cost { color: var(--accent); }
+.tech-state.lock { color: #7d8794; font-size: 12px; }
+.tech-state.ok { color: var(--good); }
+.tech-desc { font-size: 12px; color: #b8c0ca; margin: 6px 0 8px; }
+.tech-card button { width: 100%; background: var(--accent); color: #1a1a1a; font-weight: bold; }
+.tech-card button:disabled { background: var(--panel2); color: #7d8794; }
+
+.modal-box .modal-box h2 { font-size: 16px; }
+
 .hidden { display: none !important; }
 
 @media (max-width: 900px) {
